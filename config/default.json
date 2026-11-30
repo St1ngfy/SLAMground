@@ -1,0 +1,12 @@
+{
+  "physics_dt":        0.005,
+  "ekf_predict_dt":    0.02,
+  "sensor_dt":         0.05,
+  "process_noise_xy":  0.05,
+  "process_noise_th":  0.01,
+  "sensor_noise_xy":   0.10,
+  "sensor_noise_th":   0.05,
+  "random_seed":       42,
+  "trajectory_max_pts": 500,
+  "log_file":          "simulation.csv"
+}

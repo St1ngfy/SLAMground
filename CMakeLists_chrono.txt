@@ -1,0 +1,94 @@
+cmake_minimum_required(VERSION 3.16)
+project(RoboticsSimulator CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# ── Chrono install prefix (inside container) ─────────────────────────────────
+set(Chrono_DIR "/sbel/Desktop/chrono/install/lib/cmake/Chrono"
+    CACHE PATH "Path to Chrono CMake config directory")
+
+# ── Eigen (inside container, Chrono's bundled copy) ─────────────────────────
+set(EIGEN3_ROOT "/root/Packages/eigen-3.4.0"
+    CACHE PATH "Path to Eigen3 headers inside the container")
+
+# ── Find Chrono (request Irrlicht rendering module) ──────────────────────────
+find_package(Chrono
+    COMPONENTS Irrlicht
+    CONFIG
+    REQUIRED
+    HINTS ${Chrono_DIR}
+)
+
+if(NOT Chrono_FOUND)
+    message(FATAL_ERROR "Chrono not found. Run this CMake inside the container.")
+endif()
+
+message(STATUS "Chrono found")
+message(STATUS "Chrono include dirs: ${CHRONO_INCLUDE_DIRS}")
+message(STATUS "Chrono libraries: ${CHRONO_LIBRARIES}")
+message(STATUS "Chrono CXX flags: ${CHRONO_CXX_FLAGS}")
+
+# ── Compiler flags ─────────────────────────────────────────────────────────
+separate_arguments(CHRONO_CXX_FLAGS_LIST UNIX_COMMAND "${CHRONO_CXX_FLAGS}")
+add_compile_options(
+    ${CHRONO_CXX_FLAGS_LIST}
+    -Wall -Wextra -O2
+    -Wno-maybe-uninitialized   # suppress Eigen internal warnings
+    -Wno-unused-parameter
+)
+
+# ── Include directories ────────────────────────────────────────────────────
+include_directories(
+    ${CMAKE_SOURCE_DIR}/include
+    ${CHRONO_INCLUDE_DIRS}
+    ${EIGEN3_ROOT}
+)
+
+# ── Main Chrono executable ─────────────────────────────────────────────────
+add_executable(robotics_simulator_chrono
+    src/main_chrono.cpp
+)
+
+target_link_libraries(robotics_simulator_chrono PRIVATE
+    ${CHRONO_LIBRARIES}
+)
+
+# Copy Chrono shared libs to build dir so the binary can find them
+# (CHRONO_DLLS is only non-empty on Windows; on Linux we set RPATH instead)
+if(CHRONO_DLLS)
+    foreach(DLL ${CHRONO_DLLS})
+        add_custom_command(TARGET robotics_simulator_chrono POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${DLL} $<TARGET_FILE_DIR:robotics_simulator_chrono>
+        )
+    endforeach()
+endif()
+
+# On Linux set an RPATH so the binary finds libChronoEngine*.so at runtime
+set_target_properties(robotics_simulator_chrono PROPERTIES
+    INSTALL_RPATH "/sbel/Desktop/chrono/install/lib"
+    BUILD_WITH_INSTALL_RPATH TRUE
+)
+
+# ── Headless unit tests (no Chrono/OpenGL dependency) ─────────────────────
+# Tests use only Eigen + our header-only math modules.
+enable_testing()
+add_executable(test_all
+    tests/test_motion_model.cpp
+)
+target_include_directories(test_all PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${EIGEN3_ROOT}
+)
+target_compile_options(test_all PRIVATE -O2)
+target_link_libraries(test_all PRIVATE -lm)
+
+add_test(NAME unit_tests COMMAND test_all)
+
+# ── Copy config to build directory ─────────────────────────────────────────
+file(COPY ${CMAKE_SOURCE_DIR}/config DESTINATION ${CMAKE_BINARY_DIR})
+
+message(STATUS "Build configured:")
+message(STATUS "  Chrono:  ${Chrono_DIR}")
+message(STATUS "  Eigen3:  ${EIGEN3_ROOT}")
