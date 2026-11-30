@@ -1,4 +1,4 @@
-# SLab
+# SLAMground
 
 **A C++17 robotics simulation playground for studying robot motion, uncertain environments, and landmark-based EKF-SLAM.**
 
